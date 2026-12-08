@@ -3,7 +3,7 @@
 **Project:** Market Pulse  
 **Repository:** https://github.com/ManzanKid/part1_travel_app  
 **Branch:** `assignment4-part2`  
-**Commit:** Add final implementation commit hash  
+**Commit:** 3b7050e7f1a75e0b9c9c9bd3d7d951e6dc91f1ca 
 **Demo Video:** https://drive.google.com/file/d/1qkHNirBPRQWjmvIuaxaxVvfz-l7GXb5l/view?usp=sharing
 
 ## What I Built
