@@ -15,6 +15,7 @@ Part 2 adds:
 - Booking cancellation while retaining the record.
 - Booking deletion.
 - MVC-style backend organization.
+- Assignment 4.1 market streaming, storage, and replay in separate tables.
 
 ## Architecture
 
@@ -89,6 +90,8 @@ Preserve the Part 1 checkpoint.
 
 Part 2 was developed on the `part2-sqlite-crud` feature branch. Assignment 3.2 work was developed on `assignment3-part2`; Assignment 3.3 work is on `assignment3-part3`. Do not commit or push Assignment 3.3 until the student has reviewed and manually verified it.
 
+Assignment 4.1 market-workstation work is developed on `assignment4-part1`. Preserve Expedia Lite and PausePath behavior and their regression tests. Do not commit or push Assignment 4.1 until the student has reviewed the running application and explicitly asks.
+
 ## Assignment 3.2 — PausePath
 
 PausePath is a separate Vue view and FastAPI/SQLite feature. Keep Expedia Lite search, map, booking, local hotel storage, and existing tests working. PausePath records use only `pausepath_sessions`, `pausepath_chat_threads`, `pausepath_chat_messages`, and `pausepath_preferences`; do not put PausePath records in hotel, trip, traveler, or booking tables.
@@ -104,6 +107,18 @@ Sessions and fictional conversations are saved only after explicit user action/c
 From `backend/`, activate `.venv` and run `EXPEDIA_LITE_DB_PATH=/private/tmp/pausepath-test.sqlite python -m unittest discover -s tests -v` to keep route-import initialization away from the application's database. From `frontend/`, run `npm test` for deterministic skill-rule tests and `npm run build` for the Vue production build. Do not install dependencies without user approval; `sqlite3` is part of Python's standard library.
 
 On this workspace's Anaconda Node runtime, the npm `/usr/bin/env node` wrapper currently loses the temporary dynamic-library override. The direct Node/Vite equivalents that were verified are listed in the PausePath section of `README.md`; use a compatible Node/npm runtime for the standard commands elsewhere.
+
+## Assignment 4.1 — Market Data and Dashboard
+
+Market Pulse is a separate Vue application view. Preserve Expedia Lite, PausePath, and their tests. The market backend uses `yfinance.AsyncWebSocket`, FastAPI HTTP/WebSocket endpoints, and separate `market_*` SQLite tables. Use one-minute bars. Never seed the dashboard with made-up market prices or describe mocked tests/replay as proof of a live Yahoo connection.
+
+Only accept symbols listed in `models.market_data.ALLOWED_SYMBOLS`. Validate provider quotes before writing them. The provider timestamp and backend receipt time are different facts; store and display both. Keep quote revision history and candle revision history. Exact repeats increment the duplicate count without adding a new event. A changed quote with the same symbol and provider-second identity creates a new revision. Reorder observations by source timestamp when building an open bar. Retain out-of-order or late quotes for audit, but do not change a completed candle. State the provider's second-level identity limitation in the design notes.
+
+Use the provider's cumulative `day_volume` differences only when the observations are source-ordered, non-decreasing, and no more than one minute apart. Use `last_size` only when cumulative volume is absent. Mark volume partial or unavailable when an interval cannot be measured; do not fill gaps with fabricated values. Mark bars complete only after the one-minute interval has elapsed. Store replay events and present them as recorded data, never as a current live feed.
+
+The FastAPI lifespan owns the upstream connection and closes its tasks and local clients on shutdown. Handle failed upstream connects and disconnected browser sockets without terminating the app. Tests must use temporary SQLite files and mocked `AsyncWebSocket` clients; automated tests must not contact Yahoo. A separate bounded manual check may be used to confirm an actual Yahoo message and must record whether a real observation was saved. Do not read or print `.env` secrets. Do not place trades, connect to brokerage accounts, or add trading/AI execution behavior.
+
+Create `docs/assignment4/part41-design.md` and `docs/assignment4/part41-verification.md`. Keep all manual observation cells blank until the student personally checks the browser. Update `README.md`, `AGENTS.md`, and `AI-USE.md` accurately. Do not overwrite `report.md`, commit, or push while the student is preparing Assignment 4.1 observations.
 
 Record expected and observed browser/database behavior in `docs/assignment3/part32-verification.md`. Leave observed results blank until the student personally tests the application. Record test/build failures accurately and distinguish mocked tests from live model requests.
 

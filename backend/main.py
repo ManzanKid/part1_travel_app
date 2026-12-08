@@ -1,4 +1,7 @@
-from fastapi import FastAPI, HTTPException, Query
+import asyncio
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from pydantic import Field
@@ -46,11 +49,30 @@ from controllers.pausepath_controller import (
     save_conversation as save_pausepath_conversation,
     set_simpler_view as set_pausepath_simpler_view,
 )
+from controllers.market_controller import (
+    candles as get_market_candles,
+    list_symbols as list_market_symbols,
+    observations as get_market_observations,
+    replay as get_market_replay,
+    summary as get_market_summary,
+)
+from models.market_data import validate_symbol as validate_market_symbol
+from services.market_stream_service import market_stream
 
 
 initialize_database()
 
-app = FastAPI(title="Expedia Lite and PausePath")
+
+@asynccontextmanager
+async def lifespan(_app):
+    await market_stream.start()
+    try:
+        yield
+    finally:
+        await market_stream.stop()
+
+
+app = FastAPI(title="Expedia Lite, PausePath, and Market Workstation", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -166,6 +188,87 @@ def health():
         "status": "ok",
         "geoapify": geoapify_config_status()
     }
+
+
+@app.get("/api/market/symbols")
+def api_market_symbols():
+    return list_market_symbols()
+
+
+@app.get("/api/market/candles")
+def api_market_candles(
+    symbol: str = Query("AAPL", min_length=1, max_length=12),
+    limit: int = Query(500, ge=1, le=1000),
+):
+    try:
+        return get_market_candles(symbol, limit)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.get("/api/market/observations")
+def api_market_observations(
+    symbol: str = Query("AAPL", min_length=1, max_length=12),
+    limit: int = Query(200, ge=1, le=1000),
+):
+    try:
+        return get_market_observations(symbol, limit)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.get("/api/market/replay")
+def api_market_replay(
+    symbol: str = Query("AAPL", min_length=1, max_length=12),
+    limit: int = Query(500, ge=1, le=2000),
+):
+    try:
+        return get_market_replay(symbol, limit)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.get("/api/market/summary")
+def api_market_summary(symbol: str = Query("AAPL", min_length=1, max_length=12)):
+    try:
+        return get_market_summary(symbol)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.get("/api/market/status")
+def api_market_status(symbol: str = Query("AAPL", min_length=1, max_length=12)):
+    try:
+        symbol = validate_market_symbol(symbol)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    return {"symbol": symbol, **market_stream.status_payload(symbol)}
+
+
+@app.websocket("/ws/market")
+async def websocket_market(websocket: WebSocket):
+    requested_symbol = websocket.query_params.get("symbol", "AAPL")
+    try:
+        symbol = validate_market_symbol(requested_symbol)
+    except ValueError as error:
+        await websocket.accept()
+        await websocket.send_json({"type": "error", "message": str(error)})
+        await websocket.close(code=1008)
+        return
+
+    await websocket.accept()
+    queue = await market_stream.subscribe(symbol)
+    try:
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), timeout=15)
+            except asyncio.TimeoutError:
+                event = {"type": "status", "symbol": symbol, **market_stream.status_payload(symbol)}
+            await websocket.send_json(event)
+    except (WebSocketDisconnect, RuntimeError, OSError):
+        pass
+    finally:
+        market_stream.unsubscribe(symbol, queue)
 
 
 @app.get("/api/local/hotels")

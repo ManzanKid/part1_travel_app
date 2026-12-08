@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import HotelDiscovery from './components/HotelDiscovery.vue'
 import HotelChatbot from './components/HotelChatbot.vue'
 import PausePath from './components/PausePath.vue'
+import MarketDashboard from './components/MarketDashboard.vue'
 
 const API_URL = 'http://127.0.0.1:8000'
 const activeApp = ref('pausepath')
@@ -260,7 +261,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="app-shell" :class="activeApp === 'pausepath' ? 'pausepath-shell' : 'expedia-shell'">
+  <div class="app-shell" :class="activeApp === 'pausepath' ? 'pausepath-shell' : activeApp === 'market' ? 'market-shell' : 'expedia-shell'">
     <nav class="app-switcher" aria-label="Choose application">
       <button
         type="button"
@@ -272,6 +273,11 @@ onMounted(() => {
         :aria-current="activeApp === 'pausepath' ? 'page' : undefined"
         @click="activeApp = 'pausepath'"
       >PausePath</button>
+      <button
+        type="button"
+        :aria-current="activeApp === 'market' ? 'page' : undefined"
+        @click="activeApp = 'market'"
+      >Market Workstation</button>
     </nav>
 
   <main v-if="activeApp === 'expedia'" class="page">
@@ -525,6 +531,7 @@ onMounted(() => {
       </div>
     </section>
   </main>
-  <PausePath v-else />
+  <PausePath v-else-if="activeApp === 'pausepath'" />
+  <MarketDashboard v-else />
   </div>
 </template>

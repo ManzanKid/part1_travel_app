@@ -1,53 +1,52 @@
-# Assignment 3.3 — Integration, Evaluation, and Demonstration
+# Assignment 4.1 — Market Data and Dashboard
 
-**Project:** PausePath  
+**Project:** Market Pulse  
 **Repository:** https://github.com/ManzanKid/part1_travel_app  
-**Branch:** `assignment3-part3`  
-**Commit:** dac9b3a26cc77c8d87d315c3e32c345f5481da91 
-**Video:** https://drive.google.com/file/d/1Va_tODxptpnC1FKt93cDOI_Ez4Sz67di/view?usp=sharing
+**Branch:** `assignment4-part1`  
+**Commit:** Add final commit hash  
+**Demo:** https://drive.google.com/file/d/1rZMoDRXQnClXerpnTyPVe3N7_thadIIy/view?usp=sharing
 
-## Final Application
+## What I Built
 
-For Part 3.3, I finished improving PausePath and focused on testing the features I built in the previous assignments.
+For Assignment 4.1, I created Market Pulse, a stock market dashboard using Vue, FastAPI, SQLite, and Yahoo Finance.
 
-The application includes breathing, STOP, optional AI recommendations, saved history, and Crisis information. I also improved the appearance of the interface to make it easier to navigate.
+The dashboard uses WebSockets to receive market updates and is designed to display one-minute candlestick charts with volume. I also added stock selection, connection status, data timestamps, and a display showing how old the market information is.
 
-One important improvement was personalization. The app can remember saved exercises and preferences, and users can choose whether to let the recommendation feature use that information. They can still ignore the recommendation and choose another exercise.
+I used TradingView's Lightweight Charts library for the charts. I wanted the interface to look like a trading workstation without making it too complicated.
 
-## Testing and What I Noticed
+## Database and Replay
 
-I evaluated 15 fictional scenarios and three behavior checks. The automated tests included 64 passing backend tests and five passing frontend tests.
+I added SQLite storage for market observations and candles. The backend keeps track of timestamps, candle completion, revisions, and duplicate observations.
 
-I also tested the application myself. I completed exercises, tried Pause and Stop/Leave, checked saved history, changed Simpler view, and tested what happened when the backend was unavailable.
+I also implemented Replay mode so previously recorded observations can be played back without requiring a live Yahoo connection.
 
-One thing I wanted to make sure of was that Crisis information still worked during an AI failure. I stopped the backend and tried making a recommendation request. The request failed, but I could still open Crisis information and use the exercises.
+The automated tests checked how the backend handles duplicate, revised, and out-of-order observations. This is important because market updates do not always arrive in perfect order.
 
-My test results are documented in [part33-evaluation.md](docs/assignment3/part33-evaluation.md).
+## Testing and My Observations
 
-## Changes From My Original Design
+Codex ran 78 backend tests and five frontend tests, which passed. The production build also completed successfully.
 
-Originally, I planned to have the AI give short explanations with its recommendations. I ended up limiting the model's output to an allowed skill, while the application controls the instructions and wording.
+I opened Market Pulse in my browser and tested the dashboard. The interface loaded correctly, and I could switch between stock symbols and Live feed and Replay.
 
-I also made personalization optional so users don't have to share their saved history just to use an exercise.
+One thing I noticed was that Yahoo Finance showed a Stale connection status because no recent quote had arrived. The chart stayed empty instead of displaying made-up prices.
 
-These changes helped keep the application simple while giving users more control.
+When I checked the database through the API, it returned zero saved AAPL observations. Replay also correctly showed that no saved observations were available.
 
-## Development Problem
+A short Yahoo connection test succeeded, but no genuine quote arrived during that check. The storage and replay logic passed mocked tests, although I haven't verified the complete live-data path with a real quote yet.
 
-One unexpected problem was that the normal frontend test command failed because of a Node/SQLite library conflict on my Mac. Codex used a compatible library and a direct Node command to run the tests successfully.
+My verification details are in [part41-verification.md](docs/assignment4/part41-verification.md).
 
-The workaround helped me continue testing, although it didn't permanently fix the local Node environment.
+## Limitations and Next Steps
 
-I explained this issue and the breathing-timing code in my recording. Additional details are in [part33-process-evidence.md](docs/assignment3/part33-process-evidence.md).
+The biggest limitation is that I haven't captured a real Yahoo Finance quote updating the chart and SQLite database. That still needs verification during active market hours.
 
-## Limitations and AI Use
+For Assignment 4.2, I'll build on this dashboard by adding moving averages, simulated trading, and backtesting.
 
-The repeated live-model comparison was not completed, and the clean-checkout smoke test reused existing dependencies. Those are limitations of my verification.
+I used Codex to help implement and test the application and ChatGPT for planning and documentation. Additional details are recorded in [AI-USE.md](AI-USE.md).
 
-I used ChatGPT for planning and documentation, Codex for implementation and automated testing, and OpenRouter for optional model recommendations. More details are in [AI-USE.md](AI-USE.md).
+## Supporting Files
 
-PausePath is a coursework prototype tested with fictional scenarios only. It is not therapy, diagnosis, or a real crisis-support service.
-
-## Demonstration
-
-[Watch my Assignment 3.3 recording](https://drive.google.com/file/d/1Va_tODxptpnC1FKt93cDOI_Ez4Sz67di/view?usp=sharing)
+- [Design and database notes](docs/assignment4/part41-design.md)
+- [Verification results](docs/assignment4/part41-verification.md)
+- [README and setup instructions](README.md)
+- [Demonstration video](https://drive.google.com/file/d/1rZMoDRXQnClXerpnTyPVe3N7_thadIIy/view?usp=sharing)

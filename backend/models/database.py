@@ -130,6 +130,98 @@ CREATE TABLE IF NOT EXISTS pausepath_preferences (
     updated_at TEXT NOT NULL
 );
 
+        CREATE TABLE IF NOT EXISTS market_observations (
+            observation_id TEXT PRIMARY KEY,
+            symbol TEXT NOT NULL,
+            source TEXT NOT NULL,
+            source_timestamp INTEGER NOT NULL CHECK (source_timestamp > 0),
+            first_received_at TEXT NOT NULL,
+            last_received_at TEXT NOT NULL,
+            price REAL NOT NULL CHECK (price > 0),
+            currency TEXT,
+            exchange TEXT,
+            market_hours INTEGER,
+            day_volume INTEGER CHECK (day_volume IS NULL OR day_volume >= 0),
+            last_size INTEGER CHECK (last_size IS NULL OR last_size >= 0),
+            revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+            duplicate_count INTEGER NOT NULL DEFAULT 0 CHECK (duplicate_count >= 0),
+            out_of_order INTEGER NOT NULL DEFAULT 0 CHECK (out_of_order IN (0, 1)),
+            is_late INTEGER NOT NULL DEFAULT 0 CHECK (is_late IN (0, 1))
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_market_observations_symbol_time
+            ON market_observations(symbol, source_timestamp);
+
+        CREATE TABLE IF NOT EXISTS market_candles (
+            symbol TEXT NOT NULL,
+            candle_interval TEXT NOT NULL CHECK (candle_interval = '1m'),
+            candle_start INTEGER NOT NULL,
+            open REAL NOT NULL,
+            high REAL NOT NULL,
+            low REAL NOT NULL,
+            close REAL NOT NULL,
+            volume INTEGER,
+            volume_status TEXT NOT NULL CHECK (volume_status IN ('complete', 'partial', 'unavailable')),
+            is_complete INTEGER NOT NULL DEFAULT 0 CHECK (is_complete IN (0, 1)),
+            revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+            source TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (symbol, candle_interval, candle_start)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_market_candles_symbol_time
+            ON market_candles(symbol, candle_interval, candle_start);
+
+        CREATE TABLE IF NOT EXISTS market_event_order (
+            event_sequence INTEGER PRIMARY KEY AUTOINCREMENT
+        );
+
+        CREATE TABLE IF NOT EXISTS market_observation_revisions (
+            revision_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_sequence INTEGER NOT NULL UNIQUE,
+            observation_id TEXT NOT NULL,
+            revision INTEGER NOT NULL CHECK (revision > 0),
+            symbol TEXT NOT NULL,
+            source_timestamp INTEGER NOT NULL,
+            received_at TEXT NOT NULL,
+            price REAL NOT NULL,
+            day_volume INTEGER,
+            last_size INTEGER,
+            volume_delta INTEGER,
+            volume_method TEXT NOT NULL,
+            candle_start INTEGER,
+            candle_applied INTEGER NOT NULL CHECK (candle_applied IN (0, 1)),
+            candle_revision INTEGER,
+            candle_snapshot TEXT,
+            FOREIGN KEY (event_sequence)
+                REFERENCES market_event_order(event_sequence),
+            UNIQUE (observation_id, revision),
+            FOREIGN KEY (observation_id)
+                REFERENCES market_observations(observation_id)
+                ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_market_observation_revisions_received
+            ON market_observation_revisions(symbol, received_at, revision_id);
+
+        CREATE TABLE IF NOT EXISTS market_candle_revisions (
+            event_sequence INTEGER NOT NULL UNIQUE,
+            symbol TEXT NOT NULL,
+            candle_interval TEXT NOT NULL,
+            candle_start INTEGER NOT NULL,
+            revision INTEGER NOT NULL CHECK (revision > 0),
+            received_at TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            observation_id TEXT,
+            snapshot TEXT NOT NULL,
+            FOREIGN KEY (event_sequence)
+                REFERENCES market_event_order(event_sequence),
+            PRIMARY KEY (symbol, candle_interval, candle_start, revision),
+            FOREIGN KEY (symbol, candle_interval, candle_start)
+                REFERENCES market_candles(symbol, candle_interval, candle_start)
+                ON DELETE CASCADE
+        );
+
 
         """
     )

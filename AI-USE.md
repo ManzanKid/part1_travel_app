@@ -14,6 +14,12 @@ All automated PausePath scenarios are fictional. No real personal scenario, API 
 
 See [the detailed Assignment 3.1 AI-use evidence and design revisions](docs/assignment3/part31-ai-evidence.md).
 
+## Assignment 4.1
+
+OpenAI Codex was used to inspect the existing Vue, FastAPI, SQLite, tests, and project instructions, then implement a separate market dashboard, Yahoo Finance WebSocket service, market-only persistence/replay tables, tests, and setup/evidence documentation. The chart uses TradingView Lightweight Charts 5.3.0 with its version 5 `addSeries` API. The backend package is pinned to `yfinance==1.8.0`, whose `AsyncWebSocket` API was inspected before implementation. The exact schema, candle/volume rules, provider limitations, and generated-code areas for the demonstration are described in [the Assignment 4.1 design](docs/assignment4/part41-design.md).
+
+The Yahoo and chart packages were absent during the initial dependency check. They were added because the Assignment 4.1 request requires both. Frontend dependencies were installed from npm; backend packages for verification were installed in a temporary virtual environment, not into the pre-existing broken `backend/.venv`. Tests mock Yahoo messages and write only to temporary SQLite databases. The application feed is configured to connect to Yahoo when the backend runs, but automated test results do not prove live delivery. In a separate bounded 16-second check, the Yahoo WebSocket connected but sent no quote; the temporary live-check database had zero observation and candle rows while the market was closed. See [the verification sheet](docs/assignment4/part41-verification.md) for the result and its limits. No API keys, `.env`, or database file were added to the changes.
+
 ## Assignment 3.3
 
 OpenAI Codex (GPT-6 model family) was used to inspect the current repository and implement an opt-in, minimal personalization context for PausePath recommendations; a deterministic mock mode and a 50-call live-evaluation cap; repeat-last personalization copy; automated checks; and Assignment 3.3 setup/evaluation/process documentation. A small generated-code example for the demonstration is the `breathingVisualStyle` computed value in `frontend/src/components/PausePath.vue`: it derives a visual circle scale from the existing elapsed-time value and does not control the timer.

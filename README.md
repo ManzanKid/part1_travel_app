@@ -1,4 +1,4 @@
-# Expedia Lite and PausePath
+# Expedia Lite, PausePath, and Market Workstation
 
 Expedia Lite is a Vue frontend with a FastAPI/Python backend. Part 1 implemented CSV-based hotel search. Part 2 adds SQLite persistence, simulated booking, booking history, and booking CRUD operations.
 
@@ -6,10 +6,10 @@ Expedia Lite is a Vue frontend with a FastAPI/Python backend. Part 1 implemented
 
 Prerequisites: Python 3.9 or newer, Node.js 20.19+ or 22.12+, and npm. From the folder where you keep projects:
 
-The clone command assumes the `assignment3-part3` branch has been published to `origin`.
+The clone command assumes the `assignment4-part1` branch has been published to `origin`.
 
 ```bash
-git clone --branch assignment3-part3 https://github.com/ManzanKid/part1_travel_app.git expedia-lite
+git clone --branch assignment4-part1 https://github.com/ManzanKid/part1_travel_app.git expedia-lite
 cd expedia-lite
 python3 -m venv backend/.venv
 source backend/.venv/bin/activate
@@ -170,7 +170,7 @@ Backend tests use temporary databases and mocked model responses. No test sends 
 ```bash
 cd backend
 source .venv/bin/activate
-EXPEDIA_LITE_DB_PATH=/private/tmp/pausepath-test.sqlite python -m unittest discover -s tests -v
+EXPEDIA_LITE_DB_PATH=/private/tmp/pausepath-test.sqlite MARKET_FEED_ENABLED=false python -m unittest discover -s tests -v
 ```
 
 Frontend deterministic timing-rule tests and the production build commands are:
@@ -185,8 +185,28 @@ On this workspace's Anaconda Node setup, the equivalent checks that passed were 
 
 ```bash
 cd frontend
-env DYLD_INSERT_LIBRARIES=/opt/anaconda3/lib/libsqlite3.3.53.4.dylib DYLD_FORCE_FLAT_NAMESPACE=1 /opt/anaconda3/bin/node --test tests/pausepathRules.test.mjs
+env DYLD_INSERT_LIBRARIES=/opt/anaconda3/lib/libsqlite3.3.53.4.dylib DYLD_FORCE_FLAT_NAMESPACE=1 /opt/anaconda3/bin/node --test
 env DYLD_INSERT_LIBRARIES=/opt/anaconda3/lib/libsqlite3.3.53.4.dylib DYLD_FORCE_FLAT_NAMESPACE=1 /opt/anaconda3/bin/node node_modules/vite/bin/vite.js build --outDir /private/tmp/pausepath-vite-build
 ```
 
 No additional package is required for PausePath. Complete the student-only browser checks in [the Assignment 3.3 evaluation sheet](docs/assignment3/part33-evaluation.md) and fill its manual observations yourself. The separate [process evidence](docs/assignment3/part33-process-evidence.md) records a real setup failure and the verified workaround. Keep `report.md` for your short report after manual verification.
+
+## Market Workstation (Assignment 4.1)
+
+Market Pulse is a separate view in the application switcher. It supports AAPL and MSFT and uses Yahoo Finance through `yfinance.AsyncWebSocket`. The backend keeps one Yahoo connection, stores validated observations in separate `market_*` SQLite tables, builds one-minute candles, and forwards selected-symbol events over `ws://127.0.0.1:8000/ws/market`. Vite proxies `/ws` to FastAPI. Lightweight Charts 5.3.0 renders candlesticks and a volume histogram.
+
+Market prices are not simulated. The initial chart has no sample values and can remain empty when Yahoo sends no observations, including while the market is closed. The interface distinguishes Connecting, Connected, Disconnected, Stale, and Replay, and shows source and backend receipt timestamps. Replay uses saved events and is visibly marked as recorded data; it does not verify a current live feed. The workstation is a classroom data display and does not place trades or connect to a brokerage.
+
+The backend creates the market tables automatically when FastAPI initializes the database. No market API key is required. Install `yfinance==1.8.0` with the other backend packages using `pip install -r backend/requirements.txt`; install `lightweight-charts==5.3.0` from the locked frontend dependencies with `npm ci`. Set `MARKET_FEED_ENABLED=false` in `.env` to run the app without opening the Yahoo connection. It defaults to `true` when unset. Automated checks use mocked market messages and a temporary SQLite path; set the feed flag to false so the suite never attempts a provider connection.
+
+Useful local endpoints:
+
+- `GET /api/market/symbols` lists supported symbols and the candle interval.
+- `GET /api/market/candles?symbol=AAPL&limit=500` returns saved bars.
+- `GET /api/market/observations?symbol=AAPL&limit=200` returns current observation versions and audit metadata.
+- `GET /api/market/replay?symbol=AAPL&limit=500` returns received-order observation revisions and completed-candle events.
+- `GET /api/market/status?symbol=AAPL` reports upstream status and source-data age.
+- `GET /api/market/summary?symbol=AAPL` reports local audit counts.
+- `WS /ws/market?symbol=AAPL` streams quote, status, and candle events to the browser.
+
+For practical SQLite inspection and expected-versus-observed manual checks, see the [Assignment 4.1 verification sheet](docs/assignment4/part41-verification.md). The architecture, revision rules, volume handling, replay behavior, and startup instructions are in the [Assignment 4.1 design](docs/assignment4/part41-design.md). Keep `report.md` for the short report after manual verification.
