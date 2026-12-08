@@ -1,6 +1,7 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { CandlestickSeries, HistogramSeries, createChart } from 'lightweight-charts'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { CandlestickSeries, HistogramSeries, LineSeries, createChart, createSeriesMarkers } from 'lightweight-charts'
+import MarketHistoricalAnalysis from './MarketHistoricalAnalysis.vue'
 
 // TradingView Lightweight Charts™ Copyright (с) 2025 TradingView, Inc. https://www.tradingview.com/
 
@@ -21,11 +22,18 @@ const replayIndex = ref(-1)
 const replayMessage = ref('')
 const replayPlaying = ref(false)
 const auditSummary = ref(null)
+const indicatorRows = ref([])
+const indicatorSignals = ref([])
+const showSma20 = ref(true)
+const showSma50 = ref(true)
 
 const chartHost = ref(null)
 let chart
 let candleSeries
 let volumeSeries
+let sma20Series
+let sma50Series
+let signalMarkers
 let socket
 let socketRetryTimer
 let socketRetryDelay = 1000
@@ -129,7 +137,56 @@ function setChartData(candles) {
   if (!candleSeries || !volumeSeries) return
   candleSeries.setData(chartCandles.value.map(candleData))
   volumeSeries.setData(chartCandles.value.map(volumeData))
+  renderLiveIndicators()
   if (chartCandles.value.length) chart.timeScale().fitContent()
+}
+
+function renderLiveIndicators() {
+  if (!sma20Series || !sma50Series) return
+  sma20Series.setData(showSma20.value ? indicatorRows.value
+    .filter((row) => row.sma_short !== null && row.sma_short !== undefined)
+    .map((row) => ({ time: Number(row.time), value: Number(row.sma_short) })) : [])
+  sma50Series.setData(showSma50.value ? indicatorRows.value
+    .filter((row) => row.sma_long !== null && row.sma_long !== undefined)
+    .map((row) => ({ time: Number(row.time), value: Number(row.sma_long) })) : [])
+  signalMarkers?.setMarkers(indicatorSignals.value.map((signal) => ({
+    time: Number(signal.time),
+    position: signal.type === 'bullish' ? 'belowBar' : 'aboveBar',
+    color: signal.type === 'bullish' ? '#48b995' : '#e96a74',
+    shape: signal.type === 'bullish' ? 'arrowUp' : 'arrowDown',
+    text: signal.type === 'bullish' ? 'Bullish SMA cross' : 'Bearish SMA cross',
+  })))
+}
+
+function setLiveIndicatorData(data) {
+  indicatorRows.value = data.candles || []
+  indicatorSignals.value = data.signals || []
+  renderLiveIndicators()
+}
+
+function updateLiveIndicator(row) {
+  if (!row) return
+  const key = Number(row.time)
+  const index = indicatorRows.value.findIndex((item) => Number(item.time) === key)
+  if (index >= 0) {
+    const rows = [...indicatorRows.value]
+    rows[index] = row
+    indicatorRows.value = rows
+  } else {
+    indicatorRows.value = [...indicatorRows.value, row]
+      .sort((left, right) => Number(left.time) - Number(right.time))
+      .slice(-500)
+  }
+  if (row.signal && !indicatorSignals.value.some((signal) => Number(signal.time) === key && signal.type === row.signal)) {
+    indicatorSignals.value = [...indicatorSignals.value, {
+      time: key,
+      type: row.signal,
+      short_sma: row.sma_short,
+      long_sma: row.sma_long,
+      finalized: true,
+    }].slice(-100)
+  }
+  renderLiveIndicators()
 }
 
 function updateLiveCandle(candle) {
@@ -156,13 +213,14 @@ async function loadDashboard() {
   loading.value = true
   errorMessage.value = ''
   try {
-    const [candleResponse, statusResponse, summaryResponse] = await Promise.all([
+    const [candleResponse, statusResponse, summaryResponse, indicatorResponse] = await Promise.all([
       fetch(`${API_BASE}/candles?symbol=${encodeURIComponent(selectedSymbol.value)}&limit=500`),
       fetch(`${API_BASE}/status?symbol=${encodeURIComponent(selectedSymbol.value)}`),
       fetch(`${API_BASE}/summary?symbol=${encodeURIComponent(selectedSymbol.value)}`),
+      fetch(`${API_BASE}/indicators?symbol=${encodeURIComponent(selectedSymbol.value)}&timeframe=1m&limit=500`),
     ])
-    const [candleDataResult, statusData, summary] = await Promise.all([
-      readJson(candleResponse), readJson(statusResponse), readJson(summaryResponse),
+    const [candleDataResult, statusData, summary, indicators] = await Promise.all([
+      readJson(candleResponse), readJson(statusResponse), readJson(summaryResponse), readJson(indicatorResponse),
     ])
     source.value = candleDataResult.source
     setChartData(candleDataResult.candles || [])
@@ -171,6 +229,7 @@ async function loadDashboard() {
     latest.value = statusData.latest || null
     sourceAge.value = statusData.source_age_seconds ?? null
     auditSummary.value = summary
+    setLiveIndicatorData(indicators)
   } catch (error) {
     status.value = 'disconnected'
     connectionMessage.value = 'The local market-data service could not be reached.'
@@ -244,7 +303,13 @@ function connectSocket() {
       latest.value = event.observation
       sourceAge.value = 0
       updateLiveCandle(event.candle)
+      updateLiveIndicator(event.indicator)
       if (event.status?.summary) auditSummary.value = event.status.summary
+      return
+    }
+    if (event.type === 'candle_completed') {
+      updateLiveCandle(event.candle)
+      updateLiveIndicator(event.indicator)
     }
   }
   socket.onerror = () => {
@@ -281,7 +346,12 @@ function resetReplay() {
 async function loadReplay() {
   closeSocket()
   stopReplay()
+  indicatorRows.value = []
+  indicatorSignals.value = []
+  renderLiveIndicators()
   mode.value = 'replay'
+  await nextTick()
+  if (!chart) initializeChart()
   status.value = 'replay'
   errorMessage.value = ''
   loading.value = true
@@ -355,18 +425,39 @@ function playReplay() {
   }, 700)
 }
 
-function switchToLive() {
+async function switchToLive() {
   if (mode.value === 'live') return
   stopReplay()
   mode.value = 'live'
-  loadDashboard().then(connectSocket)
+  await nextTick()
+  if (!chart) initializeChart()
+  await loadDashboard()
+  connectSocket()
+}
+
+function removeLiveChart() {
+  chart?.remove()
+  chart = null
+  candleSeries = null
+  volumeSeries = null
+  sma20Series = null
+  sma50Series = null
+  signalMarkers = null
+}
+
+function resizeLiveChart() {
+  if (!chart || !chartHost.value?.isConnected) return
+  chart.resize(
+    Math.max(1, chartHost.value.clientWidth),
+    chartHost.value.clientHeight || 460,
+  )
 }
 
 function initializeChart() {
-  if (!chartHost.value) return
+  if (!chartHost.value || chart) return
   chart = createChart(chartHost.value, {
-    autoSize: true,
-    height: 460,
+    width: Math.max(1, chartHost.value.clientWidth),
+    height: chartHost.value.clientHeight || 460,
     layout: {
       background: { type: 'solid', color: '#101820' },
       textColor: '#a9b6c4',
@@ -410,10 +501,29 @@ function initializeChart() {
     scaleMargins: { top: 0.79, bottom: 0.02 },
     borderVisible: false,
   })
+  sma20Series = chart.addSeries(LineSeries, {
+    color: '#f4c66a', lineWidth: 2, title: 'SMA 20',
+    lastValueVisible: false, priceLineVisible: false,
+  })
+  sma50Series = chart.addSeries(LineSeries, {
+    color: '#9f8be8', lineWidth: 2, title: 'SMA 50',
+    lastValueVisible: false, priceLineVisible: false,
+  })
+  signalMarkers = createSeriesMarkers(candleSeries, [])
+  renderLiveIndicators()
 }
 
 async function selectMode(value) {
+  if (value === 'historical') {
+    if (mode.value === 'historical') return
+    closeSocket()
+    stopReplay()
+    removeLiveChart()
+    mode.value = 'historical'
+    return
+  }
   if (value === 'replay') {
+    if (mode.value === 'historical') removeLiveChart()
     await loadReplay()
     return
   }
@@ -421,6 +531,7 @@ async function selectMode(value) {
 }
 
 watch(selectedSymbol, async () => {
+  if (mode.value === 'historical') return
   if (mode.value === 'replay') await loadReplay()
   else {
     await loadDashboard()
@@ -428,8 +539,11 @@ watch(selectedSymbol, async () => {
   }
 })
 
+watch([showSma20, showSma50], renderLiveIndicators)
+
 onMounted(async () => {
   initializeChart()
+  window.addEventListener('resize', resizeLiveChart)
   await loadDashboard()
   connectSocket()
   ageTimer = window.setInterval(setSourceAge, 1000)
@@ -439,7 +553,8 @@ onBeforeUnmount(() => {
   closeSocket()
   stopReplay()
   if (ageTimer) window.clearInterval(ageTimer)
-  chart?.remove()
+  window.removeEventListener('resize', resizeLiveChart)
+  removeLiveChart()
 })
 </script>
 
@@ -464,15 +579,19 @@ onBeforeUnmount(() => {
 
       <div class="market-mode-control" role="group" aria-label="Data mode">
         <button type="button" :aria-pressed="mode === 'live'" @click="selectMode('live')">Live feed</button>
+        <button type="button" :aria-pressed="mode === 'historical'" @click="selectMode('historical')">Historical analysis</button>
         <button type="button" :aria-pressed="mode === 'replay'" @click="selectMode('replay')">Replay</button>
       </div>
 
-      <div class="market-interval"><span>Bar interval</span><strong>1 minute</strong></div>
+      <div v-if="mode !== 'historical'" class="market-interval"><span>Bar interval</span><strong>1 minute</strong></div>
       <button v-if="mode === 'live'" class="market-refresh" type="button" :disabled="loading" @click="loadDashboard">
         {{ loading ? 'Refreshing…' : 'Refresh saved data' }}
       </button>
     </section>
 
+    <MarketHistoricalAnalysis v-if="mode === 'historical'" :symbol="selectedSymbol" />
+
+    <template v-else>
     <p v-if="errorMessage" class="market-error" role="alert">{{ errorMessage }}</p>
 
     <section class="market-quote-strip" aria-label="Current market quote">
@@ -525,7 +644,15 @@ onBeforeUnmount(() => {
           <span><i class="legend-up"></i> Up candle</span>
           <span><i class="legend-down"></i> Down candle</span>
           <span><i class="legend-volume"></i> Volume</span>
+          <span class="legend-sma20">SMA 20</span>
+          <span class="legend-sma50">SMA 50</span>
         </div>
+      </div>
+      <div class="market-live-indicator-controls" role="group" aria-label="Live chart indicators">
+        <label><input v-model="showSma20" type="checkbox" /> Show SMA 20</label>
+        <label><input v-model="showSma50" type="checkbox" /> Show SMA 50</label>
+        <span v-if="indicatorRows.at(-1)?.provisional" class="indicator-provisional-tag">Current SMA values are provisional</span>
+        <span v-else class="indicator-definition">Calculated from completed one-minute closes</span>
       </div>
       <div ref="chartHost" class="market-chart-host" role="img" :aria-label="`${selectedSymbol} one-minute candlestick and trading volume chart`"></div>
       <div class="market-ohlc-strip" aria-label="Latest candle open, high, low, and close">
@@ -545,6 +672,16 @@ onBeforeUnmount(() => {
       <p v-if="currentCandle?.volume_status !== 'complete'" class="market-volume-note">
         {{ currentCandle?.volume_status === 'partial' ? 'Latest candle volume is partial; missing provider increments are omitted.' : 'Latest candle has no complete provider volume value.' }}
       </p>
+      <p v-if="indicatorRows.length < 50" class="market-indicator-warmup" role="status">SMA 50 and finalized crossover signals appear after 50 completed one-minute candles have been saved.</p>
+    </section>
+
+    <section class="market-live-signals" aria-label="Finalized live crossover history">
+      <div><h2>Finalized crossover signals</h2><p>Incomplete candles may show provisional SMA values, but cannot create finalized signals.</p></div>
+      <p v-if="!indicatorSignals.length">No finalized 20/50 crossover is available yet.</p>
+      <ol v-else><li v-for="signal in indicatorSignals.slice(-12).reverse()" :key="`${signal.time}-${signal.type}`" :class="`signal-${signal.type}`">
+        <strong>{{ signal.type === 'bullish' ? 'Bullish' : 'Bearish' }} · {{ new Date(Number(signal.time) * 1000).toISOString() }}</strong>
+        <span>SMA 20 {{ Number(signal.short_sma).toFixed(2) }} · SMA 50 {{ Number(signal.long_sma).toFixed(2) }}</span>
+      </li></ol>
     </section>
 
     <section class="market-details-grid">
@@ -569,10 +706,11 @@ onBeforeUnmount(() => {
         </dl>
       </article>
     </section>
+    </template>
 
     <p class="market-disclaimer">
       Classroom market-data demonstration only. Yahoo streaming availability and timing can vary, especially outside market hours.
-      This workstation does not place trades. Recorded replay is historical and does not verify the current live feed.
+      Live and historical charts contain market data; paper backtest results are hypothetical and do not predict future results. This workstation does not connect to a broker or place trades. Recorded replay does not verify the current live feed.
     </p>
     <p class="market-attribution">Charting by <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a></p>
   </main>

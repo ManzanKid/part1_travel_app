@@ -1,7 +1,9 @@
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import date
+from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Path as PathParameter, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from pydantic import Field
@@ -56,6 +58,16 @@ from controllers.market_controller import (
     replay as get_market_replay,
     summary as get_market_summary,
 )
+from controllers.market_history_controller import (
+    get_history as get_market_history,
+    load_history as load_market_history,
+)
+from controllers.market_indicator_controller import indicators as get_market_indicators
+from controllers.market_backtest_controller import (
+    get_backtest as get_market_backtest,
+    run_backtest as run_market_backtest,
+)
+from models.market_history import HistoricalDataError, HistoricalProviderUnavailable
 from models.market_data import validate_symbol as validate_market_symbol
 from services.market_stream_service import market_stream
 
@@ -121,6 +133,23 @@ class PausePathConversationCreate(BaseModel):
 
 class PausePathPreferenceUpdate(BaseModel):
     simpler_view: bool
+
+
+class MarketHistoryLoad(BaseModel):
+    symbol: str = "AAPL"
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+    refresh: bool = False
+
+
+class MarketBacktestRequest(BaseModel):
+    symbol: str
+    dataset_id: str = Field(..., min_length=32, max_length=128)
+    start_date: date
+    end_date: date
+    initial_cash_cents: int = Field(default=1_000_000, gt=0, le=1_000_000_000_000)
+    commission_bps: int = Field(default=0, ge=0, le=10_000)
+    slippage_bps: int = Field(default=0, ge=0, le=9_999)
 
 
 @app.get("/")
@@ -234,6 +263,72 @@ def api_market_summary(symbol: str = Query("AAPL", min_length=1, max_length=12))
         return get_market_summary(symbol)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.get("/api/market/history")
+def api_market_history(
+    symbol: str = Query("AAPL", min_length=1, max_length=12),
+    dataset_id: Optional[str] = Query(None, min_length=32, max_length=128),
+):
+    try:
+        return get_market_history(symbol, dataset_id=dataset_id)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.post("/api/market/history/load")
+async def api_load_market_history(request: MarketHistoryLoad):
+    try:
+        return await asyncio.to_thread(
+            load_market_history,
+            request.symbol,
+            request.start_date,
+            request.end_date,
+            request.refresh,
+        )
+    except (HistoricalDataError, ValueError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except HistoricalProviderUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+
+
+@app.get("/api/market/indicators")
+def api_market_indicators(
+    symbol: str = Query("AAPL", min_length=1, max_length=12),
+    timeframe: str = Query("1m", min_length=2, max_length=2),
+    dataset_id: Optional[str] = Query(None, min_length=32, max_length=128),
+    limit: int = Query(1000, ge=1, le=1000),
+):
+    try:
+        return get_market_indicators(symbol, timeframe, dataset_id, limit)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.post("/api/market/backtest")
+def api_run_market_backtest(request: MarketBacktestRequest):
+    try:
+        return run_market_backtest(
+            request.symbol,
+            request.dataset_id,
+            request.start_date.isoformat(),
+            request.end_date.isoformat(),
+            initial_cash_cents=request.initial_cash_cents,
+            commission_bps=request.commission_bps,
+            slippage_bps=request.slippage_bps,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.get("/api/market/backtests/{backtest_id}")
+def api_get_market_backtest(
+    backtest_id: str = PathParameter(..., min_length=32, max_length=128),
+):
+    result = get_market_backtest(backtest_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Paper backtest was not found.")
+    return result
 
 
 @app.get("/api/market/status")

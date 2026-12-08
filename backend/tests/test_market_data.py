@@ -243,8 +243,38 @@ class TestYahooStreamService(unittest.TestCase):
             self.assertEqual(event["type"], "quote")
             self.assertEqual(event["observation"]["price"], 101.5)
             self.assertIsNotNone(event["candle"])
+            self.assertEqual(event["indicator"]["time"], event["candle"]["time"])
+            self.assertTrue(event["indicator"]["provisional"])
             self.assertEqual(event["status"]["status"], "disconnected")
             self.assertEqual(len(get_observations("AAPL", db_path=self.db_path)), 1)
+
+        asyncio.run(exercise())
+
+    def test_watchdog_publishes_final_indicator_when_one_minute_candle_completes(self):
+        completed = {
+            "symbol": "AAPL", "time": 1_700_000_040, "candle_start": 1_700_000_040,
+            "complete": True, "revision": 2,
+        }
+        indicator = {
+            "time": completed["time"], "complete": True,
+            "sma_short": 101.0, "sma_long": 100.0, "signal": "bullish",
+        }
+
+        async def stop_after_first_tick(_delay):
+            self.stream._stopping = True
+
+        async def exercise():
+            queue = await self.stream.subscribe("AAPL")
+            await queue.get()  # initial status
+            with patch("services.market_stream_service.finalize_due_candles", return_value=[completed]), patch.object(
+                self.stream, "_latest_indicator", return_value=indicator
+            ) as indicator_for, patch("services.market_stream_service.asyncio.sleep", side_effect=stop_after_first_tick):
+                await self.stream._watchdog()
+            event = await queue.get()
+            self.assertEqual(event["type"], "candle_completed")
+            self.assertEqual(event["candle"], completed)
+            self.assertEqual(event["indicator"], indicator)
+            indicator_for.assert_called_once_with("AAPL", completed["candle_start"])
 
         asyncio.run(exercise())
 

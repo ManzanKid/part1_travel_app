@@ -9,3 +9,5 @@ backend/data/expedia_lite.db
 .env.*
 !.env.example
 frontend/dist/
+frontend/test-results/
+frontend/playwright-report/

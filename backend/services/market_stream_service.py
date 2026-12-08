@@ -14,6 +14,7 @@ from models.market_data import (
     ALLOWED_SYMBOLS,
     SOURCE_NAME,
     finalize_due_candles,
+    get_candles,
     get_latest_observation,
     ingest_observation,
     market_data_summary,
@@ -21,6 +22,7 @@ from models.market_data import (
     utc_iso,
     validate_symbol,
 )
+from models.market_indicators import calculate_indicators_incremental
 
 
 logger = logging.getLogger(__name__)
@@ -242,6 +244,12 @@ class YahooMarketStream:
             await self._broadcast_status(quote["symbol"])
             return
 
+        indicator = (
+            self._latest_indicator(quote["symbol"], result["candle"]["time"])
+            if result["candle"] is not None
+            else None
+        )
+
         event = {
             "type": "quote",
             "symbol": quote["symbol"],
@@ -251,6 +259,7 @@ class YahooMarketStream:
             "volume_delta": result["volume_delta"],
             "volume_method": result["volume_method"],
             "candle": result["candle"],
+            "indicator": indicator,
             "duplicate": False,
         }
         await self._publish(quote["symbol"], event)
@@ -259,7 +268,15 @@ class YahooMarketStream:
         while not self._stopping:
             try:
                 now = int(datetime.now(timezone.utc).timestamp())
-                finalize_due_candles(self.db_path, now_epoch=now)
+                completed = finalize_due_candles(self.db_path, now_epoch=now)
+                for candle in completed:
+                    indicator = self._latest_indicator(candle["symbol"], candle["candle_start"])
+                    await self._publish(candle["symbol"], {
+                        "type": "candle_completed",
+                        "symbol": candle["symbol"],
+                        "candle": candle,
+                        "indicator": indicator,
+                    })
                 await self._broadcast_status()
                 await asyncio.sleep(5)
             except asyncio.CancelledError:
@@ -267,6 +284,19 @@ class YahooMarketStream:
             except Exception:
                 logger.exception("Market data status check failed")
                 await asyncio.sleep(5)
+
+    def _latest_indicator(self, symbol, candle_start=None):
+        """Rebuild from canonical stored candles so revisions never leave stale SMA state."""
+        try:
+            candles = get_candles(symbol, limit=500, db_path=self.db_path)
+            rows = calculate_indicators_incremental(candles)["candles"]
+            if candle_start is not None:
+                match = next((row for row in rows if int(row["time"]) == int(candle_start)), None)
+                return match
+            return rows[-1] if rows else None
+        except Exception:
+            logger.exception("Could not calculate live SMA values for %s", symbol)
+            return None
 
     @staticmethod
     def _safe_error(error):

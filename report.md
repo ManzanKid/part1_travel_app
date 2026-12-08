@@ -1,52 +1,47 @@
-# Assignment 4.1 — Market Data and Dashboard
+# Assignment 4.2 — Indicators, Simulated Trading, and Backtesting
 
 **Project:** Market Pulse  
 **Repository:** https://github.com/ManzanKid/part1_travel_app  
-**Branch:** `assignment4-part1`  
-**Commit:** b74085e076b39b7cf6b053b3c30e98fead530244 
-**Demo:** https://drive.google.com/file/d/1rZMoDRXQnClXerpnTyPVe3N7_thadIIy/view?usp=sharing
+**Branch:** `assignment4-part2`  
+**Commit:** Add final implementation commit hash  
+**Demo Video:** https://drive.google.com/file/d/1qkHNirBPRQWjmvIuaxaxVvfz-l7GXb5l/view?usp=sharing
 
 ## What I Built
 
-For Assignment 4.1, I created Market Pulse, a stock market dashboard using Vue, FastAPI, SQLite, and Yahoo Finance.
+For Assignment 4.2, I expanded Market Pulse by adding moving averages, crossover signals, simulated trading, and historical backtesting.
 
-The dashboard uses WebSockets to receive market updates and is designed to display one-minute candlestick charts with volume. I also added stock selection, connection status, data timestamps, and a display showing how old the market information is.
+I used Yahoo Finance historical stock data with two simple moving averages, SMA 20 and SMA 50. The chart displays both indicators, along with bullish and bearish crossover signals. I also added a crossover history showing when those signals occurred.
 
-I used TradingView's Lightweight Charts library for the charts. I wanted the interface to look like a trading workstation without making it too complicated.
+## Simulated Trading and Backtesting
 
-## Database and Replay
+I implemented a simulated account that starts with $10,000. The strategy buys when SMA 20 crosses above SMA 50 and sells when it crosses below.
 
-I added SQLite storage for market observations and candles. The backend keeps track of timestamps, candle completion, revisions, and duplicate observations.
+Signals use completed daily candles, and orders execute at the next trading day's opening price to avoid using future information. The simulation uses whole shares, no margin, and zero commissions or slippage.
 
-I also implemented Replay mode so previously recorded observations can be played back without requiring a live Yahoo connection.
+The application tracks cash, shares, orders, fills, realized and unrealized profit/loss, and total equity.
 
-The automated tests checked how the backend handles duplicate, revised, and out-of-order observations. This is important because market updates do not always arrive in perfect order.
+## Testing and Results
 
-## Testing and My Observations
+The automated verification recorded 96 passing backend tests, five frontend unit tests, and four Playwright browser tests. The frontend production build also passed.
 
-Codex ran 78 backend tests and five frontend tests, which passed. The production build also completed successfully.
+I tested historical analysis in my browser using AAPL. The application loaded 251 daily candles from Yahoo Finance and displayed the candlestick chart, volume, both moving averages, and crossover history.
 
-I opened Market Pulse in my browser and tested the dashboard. The interface loaded correctly, and I could switch between stock symbols and Live feed and Replay.
+I also ran the backtest. My simulated account finished with **$11,035.30**, representing a **10.35% return** on the $10,000 starting balance. The results showed three completed trades, realized and unrealized profit/loss, and the orders and fills used by the strategy.
 
-One thing I noticed was that Yahoo Finance showed a Stale connection status because no recent quote had arrived. The chart stayed empty instead of displaying made-up prices.
+I noticed that the equity chart initially displayed normalized values instead of actual dollars. I corrected that issue and verified that the chart's ending value matched the account summary.
 
-When I checked the database through the API, it returned zero saved AAPL observations. Replay also correctly showed that no saved observations were available.
+## Limitations
 
-A short Yahoo connection test succeeded, but no genuine quote arrived during that check. The storage and replay logic passed mocked tests, although I haven't verified the complete live-data path with a real quote yet.
+The trading results are hypothetical and do not predict future performance. The simulator does not account for trading fees, slippage, taxes, or real-world execution delays.
 
-My verification details are in [part41-verification.md](docs/assignment4/part41-verification.md).
+The automated browser tests used mocked market responses. The GitHub Actions workflow has been created but still needs to be verified after pushing to GitHub.
 
-## Limitations and Next Steps
+I used Codex to help implement and test the features and ChatGPT to help plan the work and prepare documentation.
 
-The biggest limitation is that I haven't captured a real Yahoo Finance quote updating the chart and SQLite database. That still needs verification during active market hours.
+## Supporting Documentation
 
-For Assignment 4.2, I'll build on this dashboard by adding moving averages, simulated trading, and backtesting.
-
-I used Codex to help implement and test the application and ChatGPT for planning and documentation. Additional details are recorded in [AI-USE.md](AI-USE.md).
-
-## Supporting Files
-
-- [Design and database notes](docs/assignment4/part41-design.md)
-- [Verification results](docs/assignment4/part41-verification.md)
-- [README and setup instructions](README.md)
-- [Demonstration video](https://drive.google.com/file/d/1rZMoDRXQnClXerpnTyPVe3N7_thadIIy/view?usp=sharing)
+- [Part 4.2 Design](docs/assignment4/part42-design.md)
+- [Part 4.2 Verification](docs/assignment4/part42-verification.md)
+- [AI Use Documentation](AI-USE.md)
+- [README](README.md)
+- [Demonstration Video](https://drive.google.com/file/d/1qkHNirBPRQWjmvIuaxaxVvfz-l7GXb5l/view?usp=sharing)

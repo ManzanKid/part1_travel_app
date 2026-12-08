@@ -6,10 +6,10 @@ Expedia Lite is a Vue frontend with a FastAPI/Python backend. Part 1 implemented
 
 Prerequisites: Python 3.9 or newer, Node.js 20.19+ or 22.12+, and npm. From the folder where you keep projects:
 
-The clone command assumes the `assignment4-part1` branch has been published to `origin`.
+The clone command assumes the `assignment4-part2` branch has been published to `origin`.
 
 ```bash
-git clone --branch assignment4-part1 https://github.com/ManzanKid/part1_travel_app.git expedia-lite
+git clone --branch assignment4-part2 https://github.com/ManzanKid/part1_travel_app.git expedia-lite
 cd expedia-lite
 python3 -m venv backend/.venv
 source backend/.venv/bin/activate
@@ -210,3 +210,37 @@ Useful local endpoints:
 - `WS /ws/market?symbol=AAPL` streams quote, status, and candle events to the browser.
 
 For practical SQLite inspection and expected-versus-observed manual checks, see the [Assignment 4.1 verification sheet](docs/assignment4/part41-verification.md). The architecture, revision rules, volume handling, replay behavior, and startup instructions are in the [Assignment 4.1 design](docs/assignment4/part41-design.md). Keep `report.md` for the short report after manual verification.
+
+## Market Pulse (Assignment 4.2)
+
+The **Historical analysis** mode loads genuine Yahoo Finance daily candles for AAPL or MSFT through FastAPI. It never fetches from Yahoo in the browser and does not insert sample market prices. The initial request covers the most recent 365 calendar days ending before today; date ranges up to five years are accepted. A matching dataset is reused for 24 hours. **Refresh from Yahoo** requests a new version. If Yahoo is unavailable, the API returns previously saved overlapping Yahoo data with a stale-data message, or a clear unavailable response when no saved candles exist.
+
+Each immutable SQLite dataset records its symbol, `1d` timeframe, Yahoo/yfinance source, New York session timezone, requested and actual date range, UTC retrieval time, yfinance version, candle count, and SHA-256 content fingerprint. Daily OHLC, adjusted close, volume, dividends, and splits are stored separately from the Part 4.1 `1m` stream candles. Yahoo's history call uses `auto_adjust=false`, includes corporate actions, and does not enable Yahoo's repair option. SMA 20/50 and paper fills use Yahoo's `Close`/`Open`; the stored `Adj Close`, dividends, and splits are shown as available data and are not reinvested in the simulation. Yahoo may revise or split-adjust historical OHLC. Historical prices can be delayed, incomplete, or unavailable.
+
+To load and run a paper backtest:
+
+1. Start FastAPI and Vite using the run instructions above. For historical-only work, set `MARKET_FEED_ENABLED=false` in `.env` so the live one-minute connection is disabled.
+2. Open `http://localhost:5173/`, choose **Market Workstation**, then select **Historical analysis**.
+3. Choose AAPL or MSFT and a completed date range, then select **Load historical Yahoo data**. A cached dataset appears immediately when one already covers the range; **Refresh from Yahoo** explicitly requests updated data.
+4. Review the daily candle/volume chart, SMA 20 and SMA 50 lines, and finalized crossover history. At least 50 completed candles are needed for SMA 50.
+5. Choose a backtest start and end date and select **Run backtest**. The result shows account equity, cash, position, P&L, return, drawdown, orders, and closed trades.
+
+The paper strategy starts with $10,000, buys on a bullish crossover while flat, and sells on a bearish crossover while long. It uses whole shares, cannot borrow, and fills at the next selected daily candle's open. Initial commission and slippage are both zero. A final signal with no later in-range candle remains pending and is not filled. Re-running with the same saved dataset and settings returns the same saved result. These are hypothetical classroom simulations, not financial advice or predictions. There is no broker connection or real order placement.
+
+The historical endpoints are `GET /api/market/history`, `POST /api/market/history/load`, `GET /api/market/indicators?timeframe=1d`, `POST /api/market/backtest`, and `GET /api/market/backtests/{backtest_id}`. Part 4.1 one-minute indicator reads use `GET /api/market/indicators?timeframe=1m`; finalized bars and revisions are recalculated from the canonical SQLite candle sequence so late or revised events do not leave stale SMA values. An in-progress live candle may show provisional SMA values, but cannot create a finalized signal.
+
+### Assignment 4.2 automated checks
+
+Install the pinned browser-test dependency with the frontend dependencies using `npm ci`. Playwright runs its UI workflow against a local Vite server with mocked API responses; its explicitly labeled fixture is not real Yahoo data. The CI workflow installs Chromium, runs backend and frontend checks, and builds without OpenRouter credentials, Yahoo requests, or production secrets.
+
+```bash
+cd backend
+EXPEDIA_LITE_DB_PATH=/private/tmp/part42-tests.sqlite MARKET_FEED_ENABLED=false python -m unittest discover -s tests -v
+cd ../frontend
+npm test
+npx playwright install chromium
+npm run test:e2e
+npm run build
+```
+
+On this workspace's Anaconda Node installation, direct Node commands may be needed to preserve its SQLite library override. Exact tested equivalents and actual results are in the [Assignment 4.2 verification sheet](docs/assignment4/part42-verification.md). The data, SMA, accounting, and limitations are described in the [Assignment 4.2 design](docs/assignment4/part42-design.md). Complete the manual browser observations in the verification sheet yourself. Keep `report.md` for your report after review.

@@ -222,6 +222,68 @@ CREATE TABLE IF NOT EXISTS pausepath_preferences (
                 ON DELETE CASCADE
         );
 
+        CREATE TABLE IF NOT EXISTS market_historical_datasets (
+            dataset_id TEXT PRIMARY KEY,
+            symbol TEXT NOT NULL CHECK (symbol IN ('AAPL', 'MSFT')),
+            timeframe TEXT NOT NULL CHECK (timeframe = '1d'),
+            source TEXT NOT NULL,
+            source_timezone TEXT NOT NULL,
+            requested_start_date TEXT NOT NULL,
+            requested_end_date TEXT NOT NULL,
+            data_start_date TEXT NOT NULL,
+            data_end_date TEXT NOT NULL,
+            fetched_at TEXT NOT NULL,
+            yfinance_version TEXT NOT NULL,
+            auto_adjust INTEGER NOT NULL CHECK (auto_adjust = 0),
+            actions_included INTEGER NOT NULL CHECK (actions_included IN (0, 1)),
+            candle_count INTEGER NOT NULL CHECK (candle_count > 0),
+            content_sha256 TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_market_historical_datasets_lookup
+            ON market_historical_datasets(symbol, timeframe, fetched_at);
+
+        CREATE TABLE IF NOT EXISTS market_historical_candles (
+            dataset_id TEXT NOT NULL,
+            symbol TEXT NOT NULL CHECK (symbol IN ('AAPL', 'MSFT')),
+            timeframe TEXT NOT NULL CHECK (timeframe = '1d'),
+            candle_date TEXT NOT NULL,
+            source_timestamp INTEGER NOT NULL CHECK (source_timestamp > 0),
+            open REAL NOT NULL CHECK (open > 0),
+            high REAL NOT NULL CHECK (high > 0),
+            low REAL NOT NULL CHECK (low > 0),
+            close REAL NOT NULL CHECK (close > 0),
+            adjusted_close REAL CHECK (adjusted_close IS NULL OR adjusted_close > 0),
+            volume INTEGER NOT NULL CHECK (volume >= 0),
+            dividends REAL NOT NULL DEFAULT 0 CHECK (dividends >= 0),
+            stock_splits REAL NOT NULL DEFAULT 0 CHECK (stock_splits >= 0),
+            PRIMARY KEY (dataset_id, candle_date),
+            FOREIGN KEY (dataset_id)
+                REFERENCES market_historical_datasets(dataset_id)
+                ON DELETE CASCADE,
+            CHECK (low <= open AND open <= high),
+            CHECK (low <= close AND close <= high)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_market_historical_candles_range
+            ON market_historical_candles(dataset_id, candle_date);
+
+        CREATE TABLE IF NOT EXISTS market_backtest_runs (
+            backtest_id TEXT PRIMARY KEY,
+            dataset_id TEXT NOT NULL,
+            symbol TEXT NOT NULL CHECK (symbol IN ('AAPL', 'MSFT')),
+            timeframe TEXT NOT NULL CHECK (timeframe = '1d'),
+            start_date TEXT NOT NULL,
+            end_date TEXT NOT NULL,
+            initial_cash_cents INTEGER NOT NULL CHECK (initial_cash_cents > 0),
+            commission_bps INTEGER NOT NULL CHECK (commission_bps >= 0),
+            slippage_bps INTEGER NOT NULL CHECK (slippage_bps >= 0),
+            created_at TEXT NOT NULL,
+            result_json TEXT NOT NULL,
+            FOREIGN KEY (dataset_id)
+                REFERENCES market_historical_datasets(dataset_id)
+        );
+
 
         """
     )

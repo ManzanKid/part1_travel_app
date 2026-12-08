@@ -133,3 +133,15 @@ Peer-testing recommendations are deterministic mocks by default. Live PausePath 
 Create and maintain `docs/assignment3/part33-evaluation.md` with at least 15 fictional scenarios. Record observed results only for checks actually run; leave manual observation fields empty for the student. Keep live-model result slots separate and blank until approved, manually run, and recorded. Document real failures and corrections in `docs/assignment3/part33-process-evidence.md` without inventing successful results.
 
 For Assignment 3.3 verification, run the full backend `unittest` suite with `EXPEDIA_LITE_DB_PATH` pointed to a temporary SQLite file, frontend tests, and a production build. The Node workaround is documented in `README.md`. Do not commit or push without the student's later instruction.
+
+## Assignment 4.2 — Indicators, Paper Trading, and Backtesting
+
+Assignment 4.2 work is on `assignment4-part2`. Preserve the separate Expedia Lite, PausePath, and Assignment 4.1 Market Pulse workflows. Do not overwrite `report.md`, commit, or push while the student is preparing manual observations.
+
+Historical candles are fetched only by FastAPI with the existing `yfinance==1.8.0` dependency. Support only the existing AAPL/MSFT allowlist; validate date order, completed sessions, OHLCV values, and chronology before storing. Keep immutable, content-fingerprinted `1d` Yahoo datasets separate from the `1m` stream tables. Reuse cached data, report stale fallback clearly, and never label test fixtures or mocked API responses as real Yahoo history.
+
+SMA values come from canonical saved closes. Do not generate values before each full window. Rebuild indicators after revisions or late events so rolling state does not become stale. Incomplete live candles may have provisional values but must not produce finalized signals or trades. A bullish signal is SMA 20 crossing from at/below SMA 50 to above; bearish is the reverse.
+
+The simulator is strictly hypothetical: no broker integration, real orders, margin, or short sales. Use whole shares, nonnegative cash, explicit commission/slippage assumptions, completed daily candles, and next in-range candle open fills. Document pending final signals and avoid lookahead. Keep account results and UI labels explicitly paper/simulated.
+
+Backend tests must use temporary SQLite databases and mocked Yahoo/provider calls. Frontend unit tests must remain. Playwright browser tests use mocked endpoints and clearly labeled fixtures; they must not make live Yahoo/OpenRouter calls. Run the complete backend suite, frontend unit tests, browser tests, and production build. CI sets `MARKET_FEED_ENABLED=false` and uses a runner-temporary database. Leave manual browser-observation fields blank until the student checks them.
