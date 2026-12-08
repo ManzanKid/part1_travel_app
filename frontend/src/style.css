@@ -34,6 +34,39 @@ button:disabled {
   min-height: 100vh;
 }
 
+.pausepath-shell {
+  background: #f7f6f0;
+  color: #253431;
+}
+
+.pausepath-shell .app-switcher {
+  justify-content: flex-end;
+  width: min(1080px, calc(100% - 40px));
+  margin-top: 10px;
+  border: 0;
+  padding-bottom: 0;
+}
+
+.pausepath-shell .app-switcher button {
+  min-height: 38px;
+  border-color: transparent;
+  border-radius: 999px;
+  padding: 7px 13px;
+  background: transparent;
+  color: #58665d;
+  font-size: 0.87rem;
+}
+
+.pausepath-shell .app-switcher button[aria-current="page"] {
+  border-color: #d9e2d6;
+  background: #e9efe6;
+  color: #395443;
+}
+
+.pausepath-shell .app-switcher button:focus-visible {
+  outline-color: #758fbd;
+}
+
 .app-switcher {
   display: flex;
   justify-content: center;

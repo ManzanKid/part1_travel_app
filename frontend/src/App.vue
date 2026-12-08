@@ -260,7 +260,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="activeApp === 'pausepath' ? 'pausepath-shell' : 'expedia-shell'">
     <nav class="app-switcher" aria-label="Choose application">
       <button
         type="button"

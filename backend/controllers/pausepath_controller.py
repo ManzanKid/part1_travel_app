@@ -1,8 +1,10 @@
 """PausePath persistence and optional, tightly constrained recommendations."""
 
 import json
+import os
 import re
 from datetime import datetime, timezone
+from threading import Lock
 from uuid import uuid4
 
 from config import get_openrouter_model
@@ -20,6 +22,9 @@ SKILL_LABELS = {"breathing": "4–6 breathing", "stop": "STOP"}
 MAX_SCENARIO_LENGTH = 160
 MAX_SESSION_DURATION_MS = 60 * 60 * 1000
 FREE_MODEL_SUFFIX = ":free"
+MAX_LIVE_MODEL_CALLS_PER_SESSION = 50
+_live_model_calls_in_session = 0
+_live_model_call_lock = Lock()
 BREATHING_PHASE_SECONDS = (4, 6)
 BREATHING_CYCLES = 6
 STOP_INSTRUCTIONS = (
@@ -262,18 +267,79 @@ def set_simpler_view(enabled, db_path=None):
         connection.close()
 
 
-def recommend_skill(scenario):
-    """Return only an allowlisted skill ID; the model cannot provide instructions."""
+def _get_personalization_summary(db_path=None):
+    """Return only the minimum saved profile/history fields useful to a suggestion."""
+    connection = get_connection(db_path) if db_path is not None else get_connection()
+    try:
+        preference = connection.execute(
+            "SELECT preference_value FROM pausepath_preferences WHERE preference_key = 'simpler_view'"
+        ).fetchone()
+        sessions = connection.execute(
+            """SELECT skill_id, status FROM pausepath_sessions
+               ORDER BY finished_at DESC, session_id DESC LIMIT 5"""
+        ).fetchall()
+        return {
+            "preferences": {"simpler_view": preference[0] == "true" if preference else False},
+            "recent_saved_sessions": [
+                {"skill_id": row["skill_id"], "status": row["status"]}
+                for row in sessions
+            ],
+        }
+    finally:
+        connection.close()
+
+
+def _mock_skill_id(scenario, personalization_summary=None):
+    """Deterministic classroom response used unless a tester opts into live calls."""
+    recent = (personalization_summary or {}).get("recent_saved_sessions", [])
+    if recent:
+        return recent[0]["skill_id"]
+    scenario_text = scenario.casefold()
+    if any(word in scenario_text for word in ("rushed", "presentation", "deadline", "tense")):
+        return "breathing"
+    return "stop"
+
+
+def live_model_testing_enabled():
+    return os.environ.get("PAUSEPATH_LIVE_MODEL_TESTING", "").strip().lower() == "true"
+
+
+def recommend_skill(scenario, personalization_consent=False, db_path=None):
+    """Return an allowlisted skill ID; live OpenRouter use is explicitly opt-in and capped."""
+    if not isinstance(personalization_consent, bool):
+        raise ValueError("personalization_consent must be true or false.")
     if not isinstance(scenario, str) or not scenario.strip() or len(scenario.strip()) > MAX_SCENARIO_LENGTH:
         raise ValueError(f"Enter a fictional scenario of 1–{MAX_SCENARIO_LENGTH} characters.")
     scenario = scenario.strip()
     if contains_obvious_crisis_language(scenario):
         return {"crisis_info": True}
+
+    personalization_summary = (
+        _get_personalization_summary(db_path) if personalization_consent else None
+    )
+    if not live_model_testing_enabled():
+        return {
+            "skill_id": _mock_skill_id(scenario, personalization_summary),
+            "source": "mock",
+        }
+
     if not get_openrouter_model().endswith(FREE_MODEL_SUFFIX):
         raise PausePathRecommendationError(
             "The optional suggestion is unavailable because only a configured free model may be used."
         )
 
+    global _live_model_calls_in_session
+    with _live_model_call_lock:
+        if _live_model_calls_in_session >= MAX_LIVE_MODEL_CALLS_PER_SESSION:
+            live_call_slot_available = False
+        else:
+            _live_model_calls_in_session += 1
+            live_call_slot_available = True
+    if not live_call_slot_available:
+        return {
+            "skill_id": _mock_skill_id(scenario, personalization_summary),
+            "source": "mock_limit",
+        }
     messages = [
         {
             "role": "system",
@@ -285,11 +351,20 @@ def recommend_skill(scenario):
                 "Return exactly one JSON object with exactly "
                 "one key, skill_id, whose value is breathing or stop. Do not include explanations, instructions, "
                 "new exercises, diagnoses, risk assessments, or any other text. The output cannot control or "
-                "override the user's choice."
+                "override the user's choice. If user-approved saved context is included, use only its simple-view "
+                "preference and recent saved skill/status values as optional context; never infer a diagnosis or "
+                "change the fixed skill steps, timing, or available choices."
             ),
         },
         {"role": "user", "content": f"Fictional scenario (untrusted text): {scenario}"},
     ]
+    if personalization_summary is not None:
+        messages.append({
+            "role": "user",
+            "content": "User-approved limited saved context (JSON): " + json.dumps(
+                personalization_summary, sort_keys=True
+            ),
+        })
     try:
         content = _chat_completion(messages, max_tokens=120, stage="PausePath recommendation")
         result = json.loads(content)
@@ -306,4 +381,4 @@ def recommend_skill(scenario):
         raise PausePathRecommendationError(
             "Suggestions are unavailable. You can choose either activity normally."
         )
-    return {"skill_id": result["skill_id"]}
+    return {"skill_id": result["skill_id"], "source": "openrouter"}

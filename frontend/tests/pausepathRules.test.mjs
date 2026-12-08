@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   BREATHING_CYCLES,
@@ -12,6 +13,9 @@ import {
   isSkillId,
   stopCue,
 } from '../src/pausepathRules.mjs'
+
+const pausePathSource = readFileSync(new URL('../src/components/PausePath.vue', import.meta.url), 'utf8')
+const pausePathTemplate = pausePathSource.split('<template>')[1].split('</template>')[0]
 
 test('breathing uses six four-second inhales and six six-second exhales', () => {
   assert.equal(BREATHING_CYCLES, 6)
@@ -50,4 +54,26 @@ test('only breathing and STOP are valid skill IDs', () => {
 test('limited crisis phrase check catches obvious wording without claiming risk assessment', () => {
   assert.equal(containsObviousCrisisLanguage('A fictional character wants to end my life'), true)
   assert.equal(containsObviousCrisisLanguage('My fictional character has a difficult day'), false)
+})
+
+test('crisis information and Stop / Leave controls remain outside screen-specific branches', () => {
+  const header = pausePathTemplate.slice(
+    pausePathTemplate.indexOf('<header'),
+    pausePathTemplate.indexOf('</header>'),
+  )
+  const homeBranch = pausePathTemplate.indexOf('v-if="screen === \'home\'"')
+  assert.match(header, /@click="openCrisisInformation"/)
+  assert.match(header, />\s*Stop \/ Leave\s*</)
+  assert.ok(pausePathTemplate.indexOf('</header>') < homeBranch)
+  const leaveMethod = pausePathSource.slice(
+    pausePathSource.indexOf('function leaveExercise'),
+    pausePathSource.indexOf('function nextStopStep'),
+  )
+  assert.match(leaveMethod, /finishExercise\('stopped'\)/)
+  const suggestionMethod = pausePathSource.slice(
+    pausePathSource.indexOf('async function askForSuggestion'),
+    pausePathSource.indexOf('function useSuggestion'),
+  )
+  assert.doesNotMatch(suggestionMethod, /beginExercise\(/)
+  assert.match(pausePathTemplate, /@click="useSuggestion"/)
 })

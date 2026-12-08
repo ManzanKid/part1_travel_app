@@ -1,6 +1,27 @@
-# Expedia Lite — Assignment 1
+# Expedia Lite and PausePath
 
 Expedia Lite is a Vue frontend with a FastAPI/Python backend. Part 1 implemented CSV-based hotel search. Part 2 adds SQLite persistence, simulated booking, booking history, and booking CRUD operations.
+
+## Clone and install
+
+Prerequisites: Python 3.9 or newer, Node.js 20.19+ or 22.12+, and npm. From the folder where you keep projects:
+
+The clone command assumes the `assignment3-part3` branch has been published to `origin`.
+
+```bash
+git clone --branch assignment3-part3 https://github.com/ManzanKid/part1_travel_app.git expedia-lite
+cd expedia-lite
+python3 -m venv backend/.venv
+source backend/.venv/bin/activate
+python -m pip install -r backend/requirements.txt
+deactivate
+cd frontend
+npm ci
+cd ..
+test -f .env || cp .env.example .env
+```
+
+The Python and JavaScript dependencies are declared in `backend/requirements.txt` and `frontend/package-lock.json`. Geoapify and OpenRouter keys are optional for startup. The static PausePath exercises, crisis page, and default mocked recommendations work without credentials. Add keys to `.env` only for endpoints that need them; `.env` is ignored by Git.
 
 ## Part 1
 
@@ -98,7 +119,7 @@ The endpoint is `POST /api/chatbot/ask` with JSON `{ "question": "Which saved ho
 
 See [the RAG research and security notes](docs/assignment2-part2-research.md) and [the early chatbot mockup](docs/assignment2-part2-chatbot-mockup.svg).
 
-## PausePath (Assignment 3.2)
+## PausePath (Assignment 3.3)
 
 PausePath is a separate coursework prototype available from the application switcher. Expedia Lite stays available in its own view. PausePath is for **fictional scenarios only**; it is not therapy, diagnosis, crisis monitoring, or a real mental health support service.
 
@@ -109,11 +130,13 @@ PausePath provides two fixed activities:
 
 The timer starts when the first instruction is shown. Pause time, time viewing crisis information, and time while the browser tab is inactive are excluded. The tab automatically pauses an exercise when it becomes inactive. Pause, Resume, Stop / Leave, and Crisis information controls are available without an LLM request. Reduced motion is supported; the instructions and countdown do not rely on animation.
 
-Saving a session requires clicking **Save this session to history**. A fictional scenario and suggestion are not stored unless **Save this fictional exchange to history** was checked before requesting the optional suggestion. Saved sessions and conversations can be reviewed and deleted. PausePath uses separate `pausepath_sessions`, `pausepath_chat_threads`, `pausepath_chat_messages`, and `pausepath_preferences` tables; it does not store PausePath data in hotel tables.
+Saving a session requires clicking **Save this session to history**. A fictional scenario and suggestion are not stored unless **Save this fictional exchange to history** was checked before requesting the optional suggestion. Saved sessions and conversations can be reviewed and deleted. The home screen identifies the last saved activity and offers a user-initiated repeat. PausePath uses separate `pausepath_sessions`, `pausepath_chat_threads`, `pausepath_chat_messages`, and `pausepath_preferences` tables; it does not store PausePath data in hotel tables.
 
 **Crisis information is static and does not depend on the backend or model.** In the United States, call or text 988 for crisis support, or call 911 for immediate emergencies. PausePath does not monitor users or provide emergency assistance. Its limited phrase check is incomplete, can miss or overflag wording, and does not determine anyone's risk.
 
-The optional **Help me choose** feature sends a fictional scenario of up to 160 characters to the configured backend model. The backend only accepts the `breathing` and `stop` skill IDs. It does not accept generated exercise instructions or diagnoses, does not choose for the user, and does not automatically start an exercise. The recommendation endpoint rejects configured model IDs without the `:free` suffix; no paid fallback is configured. If the model is unavailable or returns invalid output, choose either activity directly. The timed exercise does not initiate or depend on a model request.
+The optional **Help me choose** feature accepts a fictional scenario of up to 160 characters. Peer testing uses a deterministic mock by default, so opening the page or requesting a suggestion does not make an OpenRouter request. Live PausePath evaluation requires the operator to explicitly set `PAUSEPATH_LIVE_MODEL_TESTING=true` in `.env` and restart FastAPI. Only a configured `:free` model is accepted. A backend process allows at most 50 live PausePath recommendation calls; further requests use the deterministic mock until the backend is restarted. Failed provider attempts count toward the limit.
+
+The optional **Use my saved preferences and activity history** checkbox is off by default. When checked, the live recommendation receives only the Simpler view setting and up to five recent saved session skill/status pairs. It never receives saved fictional conversation text. Saving the current fictional exchange is a separate opt-in. The backend accepts only `breathing` or `stop`; it cannot provide instructions or diagnoses, change the fixed steps or timing, choose for the user, or start an exercise. The user can ignore the suggestion and choose either activity directly. The timed exercise does not initiate or depend on a model request.
 
 ### Run PausePath
 
@@ -132,7 +155,7 @@ cd frontend
 npm run dev
 ```
 
-Open `http://localhost:5173/`; PausePath opens first. Use the application switcher to return to Expedia Lite. The static exercises and crisis-information screen do not require OpenRouter configuration. The optional suggestion uses the same backend-only OpenRouter key and configured free model described above for the hotel assistant.
+Open `http://localhost:5173/`; PausePath opens first. Use the application switcher to return to Expedia Lite. The static exercises, crisis-information screen, and peer-testing mock do not require OpenRouter configuration. The hotel RAG chatbot keeps its existing OpenRouter integration; `PAUSEPATH_LIVE_MODEL_TESTING` controls PausePath recommendations only.
 
 On a compatible Node/npm installation, use `npm run dev` as shown above. This workspace's Anaconda `npm` wrapper currently drops a required dynamic-library override; to launch Vite here without changing or installing packages, run from `frontend/`:
 
@@ -142,7 +165,7 @@ env DYLD_INSERT_LIBRARIES=/opt/anaconda3/lib/libsqlite3.3.53.4.dylib DYLD_FORCE_
 
 ### Test PausePath and Expedia Lite
 
-Backend tests use temporary databases and mocked model responses. To keep the application's ignored database separate when FastAPI routes are imported by the tests, use a disposable database path:
+Backend tests use temporary databases and mocked model responses. No test sends a live OpenRouter request. To keep the application's ignored database separate when FastAPI routes are imported by the tests, use a disposable database path:
 
 ```bash
 cd backend
@@ -166,4 +189,4 @@ env DYLD_INSERT_LIBRARIES=/opt/anaconda3/lib/libsqlite3.3.53.4.dylib DYLD_FORCE_
 env DYLD_INSERT_LIBRARIES=/opt/anaconda3/lib/libsqlite3.3.53.4.dylib DYLD_FORCE_FLAT_NAMESPACE=1 /opt/anaconda3/bin/node node_modules/vite/bin/vite.js build --outDir /private/tmp/pausepath-vite-build
 ```
 
-No additional package is required for PausePath. Before submission, complete the manual checks in [the Assignment 3.2 verification sheet](docs/assignment3/part32-verification.md); its observed-results column is intentionally blank until the student verifies the browser and persistence behavior.
+No additional package is required for PausePath. Complete the student-only browser checks in [the Assignment 3.3 evaluation sheet](docs/assignment3/part33-evaluation.md) and fill its manual observations yourself. The separate [process evidence](docs/assignment3/part33-process-evidence.md) records a real setup failure and the verified workaround. Keep `report.md` for your short report after manual verification.

@@ -89,9 +89,11 @@ class PausePathSessionCreate(BaseModel):
 
 class PausePathScenario(BaseModel):
     scenario: str = Field(..., min_length=1, max_length=160)
+    personalization_consent: bool = False
 
 
-class PausePathConversationCreate(PausePathScenario):
+class PausePathConversationCreate(BaseModel):
+    scenario: str = Field(..., min_length=1, max_length=160)
     skill_id: str = Field(..., min_length=1, max_length=20)
 
 
@@ -272,7 +274,10 @@ def api_set_pausepath_preferences(payload: PausePathPreferenceUpdate):
 @app.post("/api/pausepath/recommend")
 def api_pausepath_recommend(payload: PausePathScenario):
     try:
-        return recommend_pausepath_skill(payload.scenario)
+        return recommend_pausepath_skill(
+            payload.scenario,
+            personalization_consent=payload.personalization_consent,
+        )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     except PausePathRecommendationError as error:

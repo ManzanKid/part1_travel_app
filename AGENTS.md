@@ -87,7 +87,7 @@ Record actual observed results in `report.md`.
 
 Preserve the Part 1 checkpoint.
 
-Part 2 was developed on the `part2-sqlite-crud` feature branch. The current Assignment 3.2 work is on `assignment3-part2`. Do not commit or push Assignment 3.2 until the student has reviewed and manually verified it.
+Part 2 was developed on the `part2-sqlite-crud` feature branch. Assignment 3.2 work was developed on `assignment3-part2`; Assignment 3.3 work is on `assignment3-part3`. Do not commit or push Assignment 3.3 until the student has reviewed and manually verified it.
 
 ## Assignment 3.2 — PausePath
 
@@ -106,3 +106,15 @@ From `backend/`, activate `.venv` and run `EXPEDIA_LITE_DB_PATH=/private/tmp/pau
 On this workspace's Anaconda Node runtime, the npm `/usr/bin/env node` wrapper currently loses the temporary dynamic-library override. The direct Node/Vite equivalents that were verified are listed in the PausePath section of `README.md`; use a compatible Node/npm runtime for the standard commands elsewhere.
 
 Record expected and observed browser/database behavior in `docs/assignment3/part32-verification.md`. Leave observed results blank until the student personally tests the application. Record test/build failures accurately and distinguish mocked tests from live model requests.
+
+## Assignment 3.3 — Integration, Evaluation, and Demonstration
+
+Preserve the existing PausePath redesign, fixed exercise rules, crisis access, OpenRouter integration, SQLite data, and all Expedia Lite features. Do not rewrite the application or overwrite `report.md` while the student is preparing manual observations.
+
+Saved session history and the Simpler view preference remain local and consent-based. Personalization context may be sent to a recommendation only after the user selects its opt-in checkbox; send only the Simpler view setting and up to five saved skill/status pairs. Never send saved conversation text as personalization context.
+
+Peer-testing recommendations are deterministic mocks by default. Live PausePath model testing requires `PAUSEPATH_LIVE_MODEL_TESTING=true`, a configured model ending in `:free`, and is limited to 50 attempts per running backend process. After that limit the recommendation endpoint returns to mocks. Automated tests must mock every model response and use temporary databases; do not make live requests during tests.
+
+Create and maintain `docs/assignment3/part33-evaluation.md` with at least 15 fictional scenarios. Record observed results only for checks actually run; leave manual observation fields empty for the student. Keep live-model result slots separate and blank until approved, manually run, and recorded. Document real failures and corrections in `docs/assignment3/part33-process-evidence.md` without inventing successful results.
+
+For Assignment 3.3 verification, run the full backend `unittest` suite with `EXPEDIA_LITE_DB_PATH` pointed to a temporary SQLite file, frontend tests, and a production build. The Node workaround is documented in `README.md`. Do not commit or push without the student's later instruction.
